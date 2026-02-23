@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>✈️ 天空之旅</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(180deg, #0a0a1a 0%, #1a1a3a 50%, #2d1b4e 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Orbitron', sans-serif;
+            overflow: hidden;
+        }
+        
+        #gameContainer {
+            position: relative;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 
+                0 0 60px rgba(100, 150, 255, 0.3),
+                0 0 120px rgba(150, 100, 255, 0.2),
+                inset 0 0 60px rgba(0, 0, 0, 0.5);
+        }
+        
+        canvas {
+            display: block;
+        }
+        
+        #startScreen, #gameOverScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(10, 10, 30, 0.85);
+            backdrop-filter: blur(10px);
+            z-index: 10;
+            transition: opacity 0.5s;
+        }
+        
+        .hidden {
+            opacity: 0;
+            pointer-events: none !important;
+        }
+        
+        h1 {
+            font-size: 48px;
+            background: linear-gradient(135deg, #00 #7b2ff7, #ffd4ff,6b9d);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            text-shadow: 0 0 30px rgba(100, 150, 255, 0.5);
+            margin-bottom: 20px;
+            letter-spacing: 4px;
+        }
+        
+        .subtitle {
+            color: #8892b0;
+            font-size: 14px;
+            margin-bottom: 40px;
+            letter-spacing: 2px;
+        }
+        
+        .btn {
+            padding: 18px 50px;
+            font-size: 18px;
+            font-family: 'Orbitron', sans-serif;
+            background: linear-gradient(135deg, #00d4ff, #7b2ff7);
+            border: none;
+            border-radius: 50px;
+            color: white;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            box-shadow: 0 10px 30px rgba(0, 212, 255, 0.4);
+        }
+        
+        .btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 15px 40px rgba(123, 47, 247, 0.5);
+        }
+        
+        .score-display {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            font-size: 24px;
+            z-index: 5;
+            text-shadow: 0 0 10px rgba(0, 212, 255, 0.8);
+        }
+        
+        .score-label {
+            font-size: 12px;
+            color: #8892b0;
+            letter-spacing: 2px;
+        }
+        
+        #finalScore {
+            font-size: 64px;
+            background: linear-gradient(135deg, #00d4ff, #ff6b9d);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin: 20px 0;
+        }
+        
+        .instructions {
+            color: #8892b0;
+            margin-top: 30px;
+            font-size: 12px;
+            letter-spacing: 1px;
+        }
+        
+        .key {
+            display: inline-block;
+            padding: 5px 12px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 5px;
+            margin: 0 5px;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        
+        <div id="startScreen">
+            <h1>✈️ 天空之旅</h1>
+            <p class="subtitle">SKY JOURNEY</p>
+            <button class="btn" onclick="startGame()">开始飞行</button>
+            <p class="instructions">
+                <span class="key">←</span> <span class="key">→</span> 移动飞机 &nbsp;|&nbsp; 躲避陨石 &nbsp;|&nbsp; 收集星星
+            </p>
+        </div>
+        
+        <div id="gameOverScreen" class="hidden">
+            <h1>游戏结束</h1>
+            <p class="score-label">得分</p>
+            <div id="finalScore">0</div>
+            <button class="btn" onclick="startGame()">再来一次</button>
+        </div>
+        
+        <div class="score-display" id="scoreDisplay" style="display: none;">
+            <div class="score-label">SCORE</div>
+            <div id="score">0</div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Game state
+        let gameRunning = false;
+        let score = 0;
+        let frames = 0;
+        
+        // Player plane
+        const player = {
+            x: 400,
+            y: 500,
+            width: 60,
+            height: 40,
+            speed: 7,
+            trail: []
+        };
+        
+        // Arrays
+        let stars = [];
+        let meteors = [];
+        let clouds = [];
+        let particles = [];
+        
+        // Input
+        const keys = {};
+        
+        document.addEventListener('keydown', e => {
+            keys[e.key] = true;
+            if(e.key === 'ArrowLeft' || e.key === 'ArrowRight') e.preventDefault();
+        });
+        document.addEventListener('keyup', e => keys[e.key] = false);
+        
+        // Touch controls
+        let touchX = null;
+        canvas.addEventListener('touchstart', e => {
+            touchX = e.touches[0].clientX;
+        });
+        canvas.addEventListener('touchmove', e => {
+            e.preventDefault();
+            touchX = e.touches[0].clientX;
+        });
+        canvas.addEventListener('touchend', () => touchX = null);
+        
+        // Initialize clouds
+        function initClouds() {
+            clouds = [];
+            for(let i = 0; i < 8; i++) {
+                clouds.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    size: 30 + Math.random() * 50,
+                    speed: 0.5 + Math.random() * 1,
+                    opacity: 0.1 + Math.random() * 0.2
+                });
+            }
+        }
+        
+        // Draw gradient background
+        function drawBackground() {
+            const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            gradient.addColorStop(0, '#0a0a1a');
+            gradient.addColorStop(0.5, '#1a1a3a');
+            gradient.addColorStop(1, '#2d1b4e');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Stars in background
+            ctx.fillStyle = 'rgba(255,255,255,0.5)';
+            for(let i = 0; i < 50; i++) {
+                const x = (i * 73 + frames * 0.1) % canvas.width;
+                const y = (i * 47) % canvas.height;
+                const size = (Math.sin(frames * 0.05 + i) + 1) * 1.5;
+                ctx.beginPath();
+                ctx.arc(x, y, size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        
+        // Draw clouds
+        function drawClouds() {
+            clouds.forEach(cloud => {
+                cloud.y += cloud.speed;
+                if(cloud.y > canvas.height + cloud.size) {
+                    cloud.y = -cloud.size;
+                    cloud.x = Math.random() * canvas.width;
+                }
+                
+                ctx.save();
+                ctx.globalAlpha = cloud.opacity;
+                const gradient = ctx.createRadialGradient(cloud.x, cloud.y, 0, cloud.x, cloud.y, cloud.size);
+                gradient.addColorStop(0, 'rgba(200, 200, 255, 0.3)');
+                gradient.addColorStop(1, 'rgba(200, 200, 255, 0)');
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(cloud.x, cloud.y, cloud.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+        }
+        
+        // Draw player plane
+        function drawPlayer() {
+            // Trail
+            player.trail.unshift({x: player.x, y: player.y});
+            if(player.trail.length > 15) player.trail.pop();
+            
+            player.trail.forEach((pos, i) => {
+                const alpha = (1 - i / player.trail.length) * 0.3;
+                ctx.fillStyle = `rgba(0, 212, 255, ${alpha})`;
+                ctx.beginPath();
+                ctx.ellipse(pos.x, pos.y + 10, 20 - i, 5 - i * 0.3, 0, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            
+            // Plane body
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            
+            // Glow
+            ctx.shadowColor = '#00d4ff';
+            ctx.shadowBlur = 20;
+            
+            // Main body
+            const bodyGradient = ctx.createLinearGradient(-30, 0, 30, 0);
+            bodyGradient.addColorStop(0, '#4a90d9');
+            bodyGradient.addColorStop(0.5, '#7b2ff7');
+            bodyGradient.addColorStop(1, '#4a90d9');
+            ctx.fillStyle = bodyGradient;
+            
+            ctx.beginPath();
+            ctx.moveTo(0, -20);
+            ctx.bezierCurveTo(25, -10, 30, 10, 0, 20);
+            ctx.bezierCurveTo(-30, 10, -25, -10, 0, -20);
+            ctx.fill();
+            
+            // Wings
+            const wingGradient = ctx.createLinearGradient(0, -5, 0, 5);
+            wingGradient.addColorStop(0, '#6ba3e0');
+            wingGradient.addColorStop(1, '#3d7cc9');
+            ctx.fillStyle = wingGradient;
+            
+            // Left wing
+            ctx.beginPath();
+            ctx.moveTo(-5, 0);
+            ctx.lineTo(-35, 5);
+            ctx.lineTo(-30, 12);
+            ctx.lineTo(-5, 8);
+            ctx.closePath();
+            ctx.fill();
+            
+            // Right wing
+            ctx.beginPath();
+            ctx.moveTo(5, 0);
+            ctx.lineTo(35, 5);
+            ctx.lineTo(30, 12);
+            ctx.lineTo(5, 8);
+            ctx.closePath();
+            ctx.fill();
+            
+            // Cockpit
+            ctx.fillStyle = 'rgba(150, 220, 255, 0.8)';
+            ctx.beginPath();
+            ctx.ellipse(0, -5, 6, 10, 0, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Engine glow
+            const engineGlow = ctx.createRadialGradient(0, 18, 0, 0, 18, 15);
+            engineGlow.addColorStop(0, 'rgba(255, 150, 50, 0.8)');
+            engineGlow.addColorStop(0.5, 'rgba(255, 100, 50, 0.4)');
+            engineGlow.addColorStop(1, 'rgba(255, 50, 50, 0)');
+            ctx.fillStyle = engineGlow;
+            ctx.beginPath();
+            ctx.arc(0, 18, 15, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.restore();
+        }
+        
+        // Spawn stars
+        function spawnStar() {
+            stars.push({
+                x: Math.random() * (canvas.width - 40) + 20,
+                y: -20,
+                size: 15 + Math.random() * 10,
+                speed: 2 + Math.random() * 2,
+                rotation: Math.random() * Math.PI * 2,
+                rotationSpeed: 0.05 + Math.random() * 0.05
+            });
+        }
+        
+        // Draw and update stars
+        function drawStars() {
+            stars.forEach((star, index) => {
+                star.y += star.speed;
+                star.rotation += star.rotationSpeed;
+                
+                if(star.y > canvas.height + 30) {
+                    stars.splice(index, 1);
+                    return;
+                }
+                
+                // Check collection
+                const dist = Math.hypot(player.x - star.x, player.y - star.y);
+                if(dist < 40) {
+                    score += 10;
+                    createParticles(star.x, star.y, '#ffd700');
+                    stars.splice(index, 1);
+                    return;
+                }
+                
+                ctx.save();
+                ctx.translate(star.x, star.y);
+                ctx.rotate(star.rotation);
+                
+                // Glow
+                ctx.shadowColor = '#ffd700';
+                ctx.shadowBlur = 15;
+                
+                // Star shape
+                ctx.fillStyle = '#ffd700';
+                ctx.beginPath();
+                for(let i = 0; i < 5; i++) {
+                    const angle = (i * Math.PI * 2) / 5 - Math.PI / 2;
+                    const x = Math.cos(angle) * star.size;
+                    const y = Math.sin(angle) * star.size;
+                    if(i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.closePath();
+                ctx.fill();
+                
+                // Inner glow
+                ctx.fillStyle = 'rgba(255, 255, 200, 0.5)';
+                ctx.beginPath();
+                ctx.arc(0, 0, star.size * 0.4, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.restore();
+            });
+        }
+        
+        // Spawn meteors
+        function spawnMeteor() {
+            const size = 20 + Math.random() * 25;
+            meteors.push({
+                x: Math.random() * (canvas.width - 60) + 30,
+                y: -40,
+                size: size,
+                speed: 3 + Math.random() * 3,
+                rotation: Math.random() * Math.PI * 2,
+                rotationSpeed: 0.02 + Math.random() * 0.03,
+                type: Math.floor(Math.random() * 3)
+            });
+        }
+        
+        // Draw and update meteors
+        function drawMeteors() {
+            meteors.forEach((meteor, index) => {
+                meteor.y += meteor.speed;
+                meteor.rotation += meteor.rotationSpeed;
+                
+                if(meteor.y > canvas.height + 50) {
+                    meteors.splice(index, 1);
+                    return;
+                }
+                
+                // Collision detection
+                const dist = Math.hypot(player.x - meteor.x, player.y - meteor.y);
+                if(dist < 35 + meteor.size * 0.3) {
+                    gameOver();
+                    return;
+                }
+                
+                ctx.save();
+                ctx.translate(meteor.x, meteor.y);
+                ctx.rotate(meteor.rotation);
+                
+                // Meteor gradient
+                const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, meteor.size);
+                gradient.addColorStop(0, '#8b7355');
+                gradient.addColorStop(0.7, '#5c4033');
+                gradient.addColorStop(1, '#3d2817');
+                ctx.fillStyle = gradient;
+                
+                // Irregular shape
+                ctx.beginPath();
+                const points = 7;
+                for(let i = 0; i < points; i++) {
+                    const angle = (i * Math.PI * 2) / points;
+                    const radius = meteor.size * (0.7 + Math.sin(i * 2.5) * 0.3);
+                    const x = Math.cos(angle) * radius;
+                    const y = Math.sin(angle) * radius;
+                    if(i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.closePath();
+                ctx.fill();
+                
+                // Craters
+                ctx.fillStyle = 'rgba(0,0,0,0.3)';
+                for(let i = 0; i < 3; i++) {
+                    const cx = (Math.sin(i * 1.5) * meteor.size * 0.4);
+                    const cy = (Math.cos(i * 2) * meteor.size * 0.4);
+                    const cr = meteor.size * 0.15;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                
+                ctx.restore();
+            });
+        }
+        
+        // Particles
+        function createParticles(x, y, color) {
+            for(let i = 0; i < 15; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: (Math.random() - 0.5) * 8,
+                    size: 3 + Math.random() * 4,
+                    color: color,
+                    life: 1
+                });
+            }
+        }
+        
+        function drawParticles() {
+            particles.forEach((p, index) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.03;
+                p.size *= 0.95;
+                
+                if(p.life <= 0) {
+                    particles.splice(index, 1);
+                    return;
+                }
+                
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            });
+        }
+        
+        // Update score display
+        function updateScore() {
+            document.getElementById('score').textContent = score;
+        }
+        
+        // Game over
+        function gameOver() {
+            gameRunning = false;
+            createParticles(player.x, player.y, '#ff6b9d');
+            
+            setTimeout(() => {
+                document.getElementById('finalScore').textContent = score;
+                document.getElementById('gameOverScreen').classList.remove('hidden');
+                document.getElementById('scoreDisplay').style.display = 'none';
+            }, 500);
+        }
+        
+        // Start game
+        function startGame() {
+            gameRunning = true;
+            score = 0;
+            frames = 0;
+            player.x = 400;
+            player.y = 500;
+            player.trail = [];
+            stars = [];
+            meteors = [];
+            particles = [];
+            
+            initClouds();
+            
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            document.getElementById('scoreDisplay').style.display = 'block';
+            
+            gameLoop();
+        }
+        
+        // Game loop
+        function gameLoop() {
+            if(!gameRunning) return;
+            
+            frames++;
+            
+            // Clear and draw background
+            drawBackground();
+            drawClouds();
+            
+            // Player movement
+            if(keys['ArrowLeft'] || keys['a'] || keys['A']) player.x -= player.speed;
+            if(keys['ArrowRight'] || keys['d'] || keys['D']) player.x += player.speed;
+            if(keys['ArrowUp'] || keys['w'] || keys['W']) player.y -= player.speed;
+            if(keys['ArrowDown'] || keys['s'] || keys['S']) player.y += player.speed;
+            
+            // Touch control
+            if(touchX !== null) {
+                const rect = canvas.getBoundingClientRect();
+                const targetX = touchX - rect.left;
+                player.x += (targetX - player.x) * 0.15;
+            }
+            
+            // Boundaries
+            player.x = Math.max(40, Math.min(canvas.width - 40, player.x));
+            player.y = Math.max(40, Math.min(canvas.height - 40, player.y));
+            
+            // Spawn
+            if(frames % 60 === 0) spawnStar();
+            if(frames % 45 === 0) spawnMeteor();
+            if(frames % 100 === 0) score++; // Time bonus
+            
+            // Draw game objects
+            drawStars();
+            drawMeteors();
+            drawPlayer();
+            drawParticles();
+            
+            updateScore();
+            
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // Initial render
+        initClouds();
+        drawBackground();
+        drawClouds();
+    </script>
+</body>
+</html>
